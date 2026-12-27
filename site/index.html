@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Chess Engine</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Play chess in your browser against a small engine whose code you can read." />
+    <meta name="theme-color" content="#1c212c" />
+    <meta name="color-scheme" content="dark" />
+    <meta property="og:title" content="Chess Engine" />
+    <meta property="og:description" content="Play chess in your browser against a small engine whose code you can read." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://chess.ihtfy.com/" />
+    <link rel="canonical" href="https://chess.ihtfy.com/" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app/main.js"></script>
+    <link rel="modulepreload" href="app/board.js" />
+    <link rel="modulepreload" href="app/engine.js" />
+    <link rel="modulepreload" href="app/game.js" />
+    <link rel="modulepreload" href="app/notation.js" />
+    <link rel="modulepreload" href="app/storage.js" />
+    <link rel="modulepreload" href="engine/evaluate.js" />
+    <link rel="modulepreload" href="engine/pieces.js" />
+    <link rel="modulepreload" href="engine/position.js" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Chess Engine</h1>
+        <nav>
+          <a href="https://github.com/IHTFY/chess#how-it-picks-a-move">How it works</a>
+          <a href="https://ihtfy.com/projects/">More games</a>
+        </nav>
+      </header>
+      <section class="play" aria-label="Board">
+        <p class="player" id="engine-player">
+          <span>Engine</span><span class="taken"></span><span class="lead"></span>
+        </p>
+        <div id="board" role="group" aria-label="Chessboard"></div>
+        <p class="player" id="you-player">
+          <span>You</span><span class="taken"></span><span class="lead"></span>
+        </p>
+      </section>
+      <section class="panel" aria-label="Game">
+        <p id="status"></p>
+        <p id="announcer" class="visually-hidden" role="status"></p>
+        <div class="controls">
+          <button type="button" id="new-game">New game</button>
+          <button type="button" id="undo">Undo</button>
+          <button type="button" id="switch-sides">Switch sides</button>
+        </div>
+        <ol id="moves" aria-label="Moves" tabindex="0"></ol>
+      </section>
+      <noscript>This page needs JavaScript to play.</noscript>
+    </main>
+  </body>
+</html>
