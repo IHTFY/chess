@@ -1,14 +1,12 @@
 // Puts the game, the board, and the engine together.
 
 import { BLACK, KING, opponentOf, PAWN, WHITE } from '../engine/pieces.js';
-import { fromSquare, squareName, toSquare } from '../engine/position.js';
+import { fromSquare } from '../engine/position.js';
 import { Board, pieceImage } from './board.js';
 import { Engine } from './engine.js';
 import { Game } from './game.js';
-import { kindName } from './notation.js';
+import { describeMove } from './notation.js';
 import { loadGame, saveGame } from './storage.js';
-
-/** @typedef {import('../engine/position.js').Position} Position */
 
 /** What players usually count a piece as, for the lead shown beside the board. */
 const POINTS = [0, 1, 3, 3, 5, 9, 0];
@@ -17,7 +15,7 @@ const engine = new Engine();
 const saved = loadGame();
 let game = Game.fromMoveNames(saved.moves);
 let playerColor = saved.playsBlack ? BLACK : WHITE;
-/** The game that New game replaced, until a move is played in the new one. */
+/** The game that New game replaced, until the new one gets under way. */
 let replacedGame = /** @type {Game | null} */ (null);
 
 const element = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -77,6 +75,7 @@ undoButton.addEventListener('click', () => {
 
 switchButton.addEventListener('click', () => {
   engine.stop();
+  replacedGame = null;
   playerColor = opponentOf(playerColor);
   continueGame();
 });
@@ -162,14 +161,6 @@ function showMoves() {
 /** @param {string} text */
 function announce(text) {
   element('announcer').textContent = text;
-}
-
-/** @param {Position} position The position before the move. @param {number} move */
-function describeMove(position, move) {
-  const victim = position.board[toSquare(move)];
-  const mover = kindName(position.board[fromSquare(move)]);
-  const capture = victim ? `, takes ${kindName(victim)}` : '';
-  return `${mover} ${squareName(fromSquare(move))} to ${squareName(toSquare(move))}${capture}`;
 }
 
 continueGame();

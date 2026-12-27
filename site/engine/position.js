@@ -150,7 +150,7 @@ const VALUES = Int32Array.from({ length: 32 }, (_, piece) =>
 );
 
 /** The same values by kind of piece, without a sign. */
-const WORTH = VALUES.map(Math.abs).subarray(WHITE, WHITE + 8);
+const WORTH = VALUES.subarray(WHITE, WHITE + 8);
 
 /** Longer than any game can last under the 50-move rule. */
 const MAX_PLIES = 12_000;
@@ -492,7 +492,7 @@ export class Position {
       const isPossible =
         to === ahead
           ? promotes && victim === EMPTY
-          : victim & opponentOf(turn) || (to === this.enPassant && to !== NO_SQUARE);
+          : victim & opponentOf(turn) || to === this.enPassant;
       if (!isPossible) continue;
       const move = from | (to << 8);
       if (promotes) {

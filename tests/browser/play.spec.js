@@ -157,6 +157,29 @@ test('Undo brings back a game that New game replaced', async ({ page }) => {
   expect(await moves(page)).toBe('e4 e5');
 });
 
+test('Switch sides after New game leaves the old game behind', async ({ page }) => {
+  await open(page, 'e2e4 e7e5');
+  await page.getByRole('button', { name: 'New game' }).click();
+  await page.getByRole('button', { name: 'Switch sides' }).click();
+  await expect(status(page)).toHaveText('Your move');
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+});
+
+test('the page says so when the engine cannot load', async ({ page }) => {
+  await page.route('**/engine/worker.js', (route) => route.fulfill({ status: 500 }));
+  const failed = page.waitForResponse('**/engine/worker.js');
+  await open(page);
+  await failed;
+  await square(page, 'e2').click();
+  await square(page, 'e4').click();
+  await expect(status(page)).toHaveText('The engine stopped working. Reload the page to continue.');
+  await page.unroute('**/engine/worker.js');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await square(page, 'e2').click();
+  await square(page, 'e4').click();
+  await expect(status(page)).toHaveText('Your move');
+});
+
 test('Switch sides turns the board around and the engine plays White', async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: 'Switch sides' }).click();
@@ -187,4 +210,14 @@ test('the end of a game is stated in words', async ({ page }) => {
 test('a repeated position ends the game', async ({ page }) => {
   await open(page, 'g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8');
   await expect(status(page)).toHaveText('Draw. Same position three times.');
+});
+
+test('a long result fits on a small phone', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await open(page);
+  await status(page).evaluate((element) => {
+    element.textContent = 'Draw. 50 moves without a capture or pawn move.';
+  });
+  const isCutOff = await status(page).evaluate((element) => element.scrollWidth > element.clientWidth);
+  expect(isCutOff).toBe(false);
 });

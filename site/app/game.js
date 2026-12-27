@@ -52,10 +52,11 @@ export class Game {
     return this.played.map(({ move }) => moveName(move));
   }
 
-  /** @param {string[]} names As `moveNames` gave them. Stops at one that is not a legal move. */
+  /** @param {string[]} names As `moveNames` gave them. Stops when the game is over or a move is not legal. */
   static fromMoveNames(names) {
     const game = new Game();
     for (const name of names) {
+      if (game.result !== null) break;
       const move = game.legalMoves.find((candidate) => moveName(candidate) === name);
       if (move === undefined) break;
       game.play(move);

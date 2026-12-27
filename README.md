@@ -55,6 +55,7 @@ is good for Black. Add it to the `HEURISTICS` list in [`evaluate.js`](site/engin
 This one gives each side 10 points for having both bishops:
 
 ```js
+/** @param {Position} position */
 function bishopPair({ board }) {
   let white = 0;
   let black = 0;

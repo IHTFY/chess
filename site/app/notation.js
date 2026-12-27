@@ -1,4 +1,4 @@
-// Writes moves the way chess players do.
+// Writes moves the way chess players do, and in words.
 
 import { EMPTY, KING, kindOf, PAWN } from '../engine/pieces.js';
 import {
@@ -59,4 +59,21 @@ function whichPiece(position, move) {
   if (rivals.every((square) => columnOf(square) !== columnOf(from))) return name.charAt(0);
   if (rivals.every((square) => rowOf(square) !== rowOf(from))) return name.charAt(1);
   return name;
+}
+
+/**
+ * The move in words, for screen readers, such as "pawn e7 to d8, takes rook, becomes a queen".
+ *
+ * @param {Position} position The position before the move.
+ * @param {number} move
+ */
+export function describeMove(position, move) {
+  const from = fromSquare(move);
+  const to = toSquare(move);
+  const kind = kindOf(position.board[from]);
+  const victim = kind === PAWN && to === position.enPassant ? PAWN : position.board[to];
+  let text = `${kindName(kind)} ${squareName(from)} to ${squareName(to)}`;
+  if (victim) text += `, takes ${kindName(victim)}`;
+  if (promotionOf(move)) text += `, becomes a ${kindName(promotionOf(move))}`;
+  return text;
 }

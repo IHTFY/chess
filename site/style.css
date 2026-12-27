@@ -297,7 +297,6 @@ nav a:active {
   padding: 4px 0 8px;
   font-size: 1.0625rem;
   font-weight: 600;
-  white-space: nowrap;
 }
 
 .controls {
@@ -395,8 +394,9 @@ nav a:active {
   main {
     --panel: clamp(312px, 27vw, 352px);
     --board: min(
-      100dvh - 2 * var(--strip) - 2 * var(--gap),
-      100vw - var(--panel) - 72px,
+      100dvh - 2 * var(--strip) - 2 * var(--gap) - env(safe-area-inset-top) -
+        env(safe-area-inset-bottom),
+      100vw - var(--panel) - 72px - env(safe-area-inset-left) - env(safe-area-inset-right),
       880px
     );
     display: grid;
@@ -427,7 +427,6 @@ nav a:active {
 
   #status {
     padding-bottom: 12px;
-    white-space: normal;
   }
 
   #moves {

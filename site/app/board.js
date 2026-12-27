@@ -373,13 +373,13 @@ export class Board {
     this.#picker = picker;
     this.#element.append(picker);
     this.#element.classList.add('picking');
-    picker.querySelector('button')?.focus({ focusVisible: false });
+    picker.querySelector('button')?.focus();
   }
 
   #cancelPromotion() {
     this.#closePicker();
     for (const piece of this.#pieces) this.#place(piece);
-    if (this.#selected) this.#buttons[this.#indexOf(this.#selected)].focus({ focusVisible: false });
+    if (this.#selected) this.#buttons[this.#indexOf(this.#selected)].focus();
     this.#select(NO_SQUARE);
   }
 

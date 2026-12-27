@@ -4,7 +4,7 @@
 const SHORTEST_REPLY = 350;
 
 export class Engine {
-  #worker = startWorker();
+  #current = startWorker();
   #isBusy = false;
 
   /**
@@ -16,15 +16,19 @@ export class Engine {
    */
   async reply(moves) {
     this.#isBusy = true;
-    const worker = this.#worker;
-    const answer = new Promise((resolve, reject) => {
-      worker.onmessage = ({ data }) => resolve(data);
-      worker.onerror = () => reject(new Error('The engine worker failed'));
+    const asked = this.#current;
+    const answer = new Promise((resolve) => {
+      asked.worker.onmessage = ({ data }) => resolve(data);
     });
-    worker.postMessage(moves);
-    const [move] = await Promise.all([answer, new Promise((done) => setTimeout(done, SHORTEST_REPLY))]);
+    asked.worker.postMessage(moves);
+    const [move] = await Promise.all([
+      Promise.race([answer, asked.failure]),
+      new Promise((done) => setTimeout(done, SHORTEST_REPLY)),
+    ]);
     // The worker may have been replaced during the wait, after it had already answered.
-    if (worker !== this.#worker) return new Promise(() => {});
+    if (asked !== this.#current) return new Promise(() => {});
+    // It stays busy, so that Undo or New game starts another worker.
+    if (move === null) throw new Error('The engine worker failed');
     this.#isBusy = false;
     return move;
   }
@@ -32,11 +36,17 @@ export class Engine {
   /** Drops the question it is working on, if any. */
   stop() {
     if (!this.#isBusy) return;
-    this.#worker.terminate();
-    this.#worker = startWorker();
+    this.#current.worker.terminate();
+    this.#current = startWorker();
     this.#isBusy = false;
   }
 }
 
-const startWorker = () =>
-  new Worker(new URL('../engine/worker.js', import.meta.url), { type: 'module' });
+/** A worker can fail as soon as it starts, before it is asked anything, so `failure` listens now. */
+function startWorker() {
+  const worker = new Worker(new URL('../engine/worker.js', import.meta.url), { type: 'module' });
+  const failure = new Promise((resolve) => {
+    worker.onerror = () => resolve(null);
+  });
+  return { worker, failure };
+}
