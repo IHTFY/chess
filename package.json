@@ -1,23 +1,32 @@
 {
   "name": "chess",
-  "homepage": "https://chess.ihtfy.com/",
-  "version": "1.0.0",
-  "description": "",
+  "version": "2.0.0",
   "private": true,
+  "description": "A small chess engine that anyone who plays chess can read, and a page to play it on.",
+  "homepage": "https://chess.ihtfy.com/",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
-    "build": "webpack",
-    "deploy": "gh-pages -d dist"
+    "start": "python3 -m http.server 7521 --bind 127.0.0.1 --directory site",
+    "lint": "eslint .",
+    "typecheck": "tsc",
+    "test": "node --test 'tests/*.test.js'",
+    "test:browser": "playwright test",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:browser",
+    "bench": "node tools/bench.js",
+    "deploy": "gh-pages --dist site --dotfiles --message 'Publish site'"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "devDependencies": {
-    "gh-pages": "^3.1.0",
-    "webpack": "^5.0.0",
-    "webpack-cli": "^4.0.0"
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.63.0",
+    "@types/node": "24.19.4",
+    "chess.js": "0.11.0",
+    "eslint": "10.11.0",
+    "gh-pages": "6.3.0",
+    "globals": "17.13.0",
+    "typescript": "6.0.3"
   },
-  "dependencies": {
-    "chess.js": "^0.11.0",
-    "jquery": "^3.5.1"
-  }
+  "packageManager": "pnpm@12.10.1"
 }
