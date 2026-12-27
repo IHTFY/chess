@@ -1,0 +1,465 @@
+:root {
+  color-scheme: dark;
+  --page: #1c212c;
+  --surface: #2a3140;
+  --surface-pressed: #353e50;
+  --text: #e8ebf1;
+  --text-quiet: #a3adbf;
+  --accent: #8fc7c1;
+  --on-accent: #14201f;
+
+  --light-square: #8c97ae;
+  --dark-square: #535f79;
+  --light-last: #86b3b3;
+  --dark-last: #50868a;
+  --light-selected: #9fcfc8;
+  --dark-selected: #67a5a4;
+  --check: #b9545c;
+  --mark: rgb(20 26 38 / 45%);
+
+  --move-time: 180ms;
+  --gap: 12px;
+  font-family: system-ui, sans-serif;
+  font-size: 16px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  overflow: hidden;
+  background: var(--page);
+  color: var(--text);
+  line-height: 1.4;
+}
+
+/* On a phone in portrait everything is one column, and only the move list scrolls. */
+main {
+  --strip: 32px;
+  --board: min(
+    100vw - 2 * var(--gap) - env(safe-area-inset-left) - env(safe-area-inset-right),
+    100dvh - 270px
+  );
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+header,
+.play,
+.panel {
+  width: var(--board);
+}
+
+header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+h1 {
+  font-size: 1rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+nav {
+  display: flex;
+  gap: 16px;
+  white-space: nowrap;
+}
+
+nav a {
+  padding: 12px 0;
+  color: var(--text-quiet);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+nav a:hover,
+nav a:active {
+  color: var(--text);
+}
+
+/* ---- Board ---- */
+
+.player {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--strip);
+  color: var(--text-quiet);
+  font-size: 0.875rem;
+}
+
+.taken {
+  display: flex;
+}
+
+.taken img {
+  width: 18px;
+  height: 18px;
+  /* An outline, or black pieces would vanish into the page. */
+  filter: drop-shadow(0 0 0.5px var(--text)) drop-shadow(0 0 1px var(--text-quiet));
+}
+
+.taken img + img {
+  margin-left: -5px;
+}
+
+.taken img.new-kind {
+  margin-left: 2px;
+}
+
+.lead {
+  font-variant-numeric: tabular-nums;
+}
+
+#board {
+  position: relative;
+  display: grid;
+  grid-template: repeat(8, 1fr) / repeat(8, 1fr);
+  width: var(--board);
+  height: var(--board);
+  overflow: hidden;
+  border-radius: 4px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#board > button {
+  position: relative;
+  display: grid;
+  place-content: end;
+  padding: 3%;
+  border: 0;
+  border-radius: 0;
+  font: 600 clamp(9px, var(--board) / 48, 13px) / 1 system-ui, sans-serif;
+  cursor: default;
+  transition: background-color 120ms;
+}
+
+.light {
+  background: var(--light-square);
+  color: var(--dark-square);
+}
+
+.dark {
+  background: var(--dark-square);
+  color: var(--light-square);
+}
+
+.light.last {
+  background: var(--light-last);
+}
+
+.dark.last {
+  background: var(--dark-last);
+}
+
+.light.selected,
+.light.drop {
+  background: var(--light-selected);
+}
+
+.dark.selected,
+.dark.drop {
+  background: var(--dark-selected);
+}
+
+#board > .check {
+  background: var(--check);
+}
+
+#board > .selected,
+#board > .target,
+#board > .capture {
+  cursor: pointer;
+}
+
+.target::after,
+.capture::after {
+  position: absolute;
+  border-radius: 50%;
+  content: '';
+}
+
+.target::after {
+  inset: 36%;
+  background: var(--mark);
+}
+
+.capture::after {
+  inset: 3%;
+  border: calc(var(--board) / 110) solid var(--mark);
+}
+
+#board > button:focus-visible {
+  z-index: 1;
+  outline: 3px solid var(--text);
+  outline-offset: -3px;
+}
+
+[data-row]::before {
+  position: absolute;
+  top: 3%;
+  left: 3%;
+  content: attr(data-row);
+}
+
+.piece {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 12.5%;
+  height: 12.5%;
+  pointer-events: none;
+  transition:
+    transform var(--move-time) cubic-bezier(0.3, 0, 0.2, 1),
+    opacity 120ms;
+  will-change: transform;
+}
+
+/* A captured piece waits for the piece that takes it. */
+.piece.gone {
+  opacity: 0;
+  transition-delay: 0ms, 90ms;
+}
+
+.piece.dragged {
+  transition: none;
+}
+
+.picker {
+  position: absolute;
+  top: 0;
+  z-index: 2147483647;
+  display: grid;
+  width: 12.5%;
+  height: 50%;
+  border-radius: 4px;
+  background: var(--text);
+}
+
+.picker button {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+
+.picker button:hover,
+.picker button:active {
+  background: var(--accent);
+}
+
+.picker button:focus-visible {
+  outline: 3px solid var(--dark-square);
+  outline-offset: -3px;
+}
+
+.picker img {
+  display: block;
+  width: 100%;
+}
+
+.picking > button,
+.picking > .piece {
+  filter: brightness(0.6);
+}
+
+/* ---- Panel ---- */
+
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+#status {
+  flex: none;
+  padding: 4px 0 8px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.controls {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.controls button {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition:
+    transform 120ms ease-out,
+    background-color 120ms,
+    color 120ms;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.controls button:hover {
+  background: var(--surface-pressed);
+}
+
+.controls button:active {
+  background: var(--surface-pressed);
+  transform: scale(0.97);
+}
+
+.controls button.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.controls button:disabled {
+  background: var(--surface);
+  color: var(--text-quiet);
+  cursor: default;
+  opacity: 0.6;
+  transform: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#moves {
+  flex: 1;
+  align-content: start;
+  min-height: 0;
+  margin-top: 8px;
+  padding: 4px 0;
+  overflow-y: auto;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.7;
+  list-style: none;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-pressed) transparent;
+}
+
+#moves li {
+  display: inline-block;
+  margin-right: 14px;
+  white-space: nowrap;
+}
+
+#moves span {
+  margin-right: 6px;
+}
+
+#moves .number {
+  color: var(--text-quiet);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* With room to the side, the panel moves next to the board. */
+@media (min-width: 800px), (orientation: landscape) {
+  main {
+    --panel: clamp(312px, 27vw, 352px);
+    --board: min(
+      100dvh - 2 * var(--strip) - 2 * var(--gap) - env(safe-area-inset-top) -
+        env(safe-area-inset-bottom),
+      100vw - var(--panel) - 72px - env(safe-area-inset-left) - env(safe-area-inset-right),
+      880px
+    );
+    display: grid;
+    grid-template: auto 1fr / auto var(--panel);
+    align-items: stretch;
+    justify-content: center;
+    column-gap: clamp(20px, 3vw, 40px);
+  }
+
+  .play {
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+
+  header,
+  .panel {
+    grid-column: 2;
+    width: auto;
+  }
+
+  header {
+    padding-top: max(var(--gap) + var(--strip) - 12px, (100dvh - 880px) / 2 - 12px);
+  }
+
+  .panel {
+    padding: 8px 0 calc(var(--gap) + var(--strip));
+  }
+
+  #status {
+    padding-bottom: 12px;
+  }
+
+  #moves {
+    margin-top: 12px;
+  }
+
+  #moves li {
+    display: grid;
+    grid-template-columns: 2.5em 1fr 1fr;
+    margin: 0;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+  main {
+    --strip: 24px;
+    --gap: 6px;
+  }
+
+  header {
+    padding-top: 0;
+  }
+
+  .panel {
+    padding: 0 0 var(--gap);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+  }
+}

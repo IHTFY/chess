@@ -1,0 +1,8 @@
+Chessnut chess pieces
+Copyright 2015 Alexis Luengas
+https://github.com/LexLuengas/chessnut-pieces
+
+Licensed under the Apache License, Version 2.0. The license text is in LICENSE.txt in this folder.
+
+The pieces are unchanged. The site icon (icon.svg and apple-touch-icon.png in the folder above) is a
+changed version: it places the white knight on a plain square.
