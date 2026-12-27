@@ -111,6 +111,8 @@ nav a:active {
 .taken img {
   width: 18px;
   height: 18px;
+  /* An outline, or black pieces would vanish into the page. */
+  filter: drop-shadow(0 0 0.5px var(--text)) drop-shadow(0 0 1px var(--text-quiet));
 }
 
 .taken img + img {
