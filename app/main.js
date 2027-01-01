@@ -30,6 +30,7 @@ const board = new Board(element('board'), {
     replacedGame = null;
     game.play(move);
     continueGame();
+    if (game.result !== null) announce(statusText());
   },
 });
 
@@ -56,8 +57,9 @@ async function continueGame() {
 newGameButton.addEventListener('click', () => {
   if (game.played.length === 0) return;
   engine.stop();
-  replacedGame = game;
+  if (game.played.length >= playersFirstMove()) replacedGame = game;
   game = new Game();
+  announce('');
   continueGame();
 });
 
@@ -70,6 +72,7 @@ undoButton.addEventListener('click', () => {
     do game.undo();
     while (game.position.turn !== playerColor);
   }
+  announce('');
   continueGame();
 });
 
@@ -77,13 +80,17 @@ switchButton.addEventListener('click', () => {
   engine.stop();
   replacedGame = null;
   playerColor = opponentOf(playerColor);
+  if (game.result !== null) game = new Game();
+  announce('');
   continueGame();
 });
 
+/** The move count once the player has made at least one move. */
+const playersFirstMove = () => (playerColor === WHITE ? 1 : 2);
+
 /** The engine's opening move alone is nothing to take back: it would only play again. */
 function canUndo() {
-  const playersFirstMove = playerColor === WHITE ? 1 : 2;
-  return replacedGame !== null || game.played.length >= playersFirstMove;
+  return replacedGame !== null || game.played.length >= playersFirstMove();
 }
 
 // ---- Showing the game ----

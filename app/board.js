@@ -366,6 +366,7 @@ export class Board {
       button.append(pieceImage(kind | (pawn.piece & (WHITE | BLACK))));
       button.addEventListener('click', () => {
         this.#closePicker();
+        this.#focus(this.#indexOf(to));
         this.#onMove(move);
       });
       picker.append(button);
