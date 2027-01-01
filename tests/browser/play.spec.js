@@ -176,14 +176,14 @@ test('Switch sides on a finished game starts a new game instead of flipping the 
 });
 
 test('a second New game as Black keeps the original game available for Undo', async ({ page }) => {
-  await open(page, 'e2e4 e7e5 g1f3 b8c6', true);
+  await open(page, 'e2e4 e7e5 g1f3', true);
   await page.getByRole('button', { name: 'New game' }).click();
   await expect(status(page)).toHaveText('Your move');
   expect(await moves(page)).toMatch(/^\S+$/);
   await page.getByRole('button', { name: 'New game' }).click();
   await expect(status(page)).toHaveText('Your move');
   await page.getByRole('button', { name: 'Undo' }).click();
-  expect(await moves(page)).toBe('e4 e5 Nf3 Nc6');
+  expect(await moves(page)).toBe('e4 e5 Nf3');
 });
 
 test('the page says so when the engine cannot load', async ({ page }) => {
