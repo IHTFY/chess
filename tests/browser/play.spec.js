@@ -225,7 +225,22 @@ test('the end of a game is stated in words', async ({ page }) => {
   await square(page, 'h5').click();
   await square(page, 'f7').click();
   await expect(status(page)).toHaveText('Checkmate. You win.');
+  await expect(page.locator('#announcer')).toHaveText('Checkmate. You win.');
   await expect(square(page, 'e8')).toHaveClass(/check/);
+});
+
+test('keyboard promotion returns focus to the board', async ({ page }) => {
+  await open(page, 'a2a4 b7b5 a4b5 a7a6 b5a6 g8f6 a6a7 d7d6');
+  await square(page, 'a7').focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('group', { name: 'Promote to' })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(square(page, 'b8')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(square(page, 'b7')).toBeFocused();
 });
 
 test('a repeated position ends the game', async ({ page }) => {
