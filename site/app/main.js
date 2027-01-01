@@ -56,7 +56,7 @@ async function continueGame() {
 newGameButton.addEventListener('click', () => {
   if (game.played.length === 0) return;
   engine.stop();
-  replacedGame = game;
+  if (game.played.length >= playersFirstMove()) replacedGame = game;
   game = new Game();
   continueGame();
 });
@@ -77,13 +77,16 @@ switchButton.addEventListener('click', () => {
   engine.stop();
   replacedGame = null;
   playerColor = opponentOf(playerColor);
+  if (game.result !== null) game = new Game();
   continueGame();
 });
 
+/** The move count once the player has made at least one move. */
+const playersFirstMove = () => (playerColor === WHITE ? 1 : 2);
+
 /** The engine's opening move alone is nothing to take back: it would only play again. */
 function canUndo() {
-  const playersFirstMove = playerColor === WHITE ? 1 : 2;
-  return replacedGame !== null || game.played.length >= playersFirstMove;
+  return replacedGame !== null || game.played.length >= playersFirstMove();
 }
 
 // ---- Showing the game ----
