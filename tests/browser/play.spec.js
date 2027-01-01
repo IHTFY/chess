@@ -227,6 +227,8 @@ test('the end of a game is stated in words', async ({ page }) => {
   await expect(status(page)).toHaveText('Checkmate. You win.');
   await expect(page.locator('#announcer')).toHaveText('Checkmate. You win.');
   await expect(square(page, 'e8')).toHaveClass(/check/);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('#announcer')).toHaveText('');
 });
 
 test('keyboard promotion returns focus to the board', async ({ page }) => {
