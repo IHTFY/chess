@@ -165,6 +165,27 @@ test('Switch sides after New game leaves the old game behind', async ({ page }) 
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
 });
 
+test('Switch sides on a finished game starts a new game instead of flipping the result', async ({ page }) => {
+  // Fool's mate: White is checkmated.
+  await open(page, 'f2f3 e7e5 g2g4 d8h4');
+  await expect(status(page)).toHaveText('Checkmate. The engine wins.');
+  await page.getByRole('button', { name: 'Switch sides' }).click();
+  await expect(status(page)).not.toHaveText(/You win/);
+  await expect(status(page)).toHaveText('Your move');
+  expect(await moves(page)).toMatch(/^\S+$/);
+});
+
+test('a second New game as Black keeps the original game available for Undo', async ({ page }) => {
+  await open(page, 'e2e4 e7e5 g1f3', true);
+  await page.getByRole('button', { name: 'New game' }).click();
+  await expect(status(page)).toHaveText('Your move');
+  expect(await moves(page)).toMatch(/^\S+$/);
+  await page.getByRole('button', { name: 'New game' }).click();
+  await expect(status(page)).toHaveText('Your move');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  expect(await moves(page)).toBe('e4 e5 Nf3');
+});
+
 test('the page says so when the engine cannot load', async ({ page }) => {
   await page.route('**/engine/worker.js', (route) => route.fulfill({ status: 500 }));
   const failed = page.waitForResponse('**/engine/worker.js');
