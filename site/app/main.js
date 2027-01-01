@@ -30,6 +30,7 @@ const board = new Board(element('board'), {
     replacedGame = null;
     game.play(move);
     continueGame();
+    if (game.result !== null) announce(statusText());
   },
 });
 
@@ -58,6 +59,7 @@ newGameButton.addEventListener('click', () => {
   engine.stop();
   if (game.played.length >= playersFirstMove()) replacedGame = game;
   game = new Game();
+  announce('');
   continueGame();
 });
 
@@ -70,6 +72,7 @@ undoButton.addEventListener('click', () => {
     do game.undo();
     while (game.position.turn !== playerColor);
   }
+  announce('');
   continueGame();
 });
 
@@ -78,6 +81,7 @@ switchButton.addEventListener('click', () => {
   replacedGame = null;
   playerColor = opponentOf(playerColor);
   if (game.result !== null) game = new Game();
+  announce('');
   continueGame();
 });
 
