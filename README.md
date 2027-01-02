@@ -28,7 +28,10 @@ not need your other replies: this move is already worse than the one it has. Thi
 alpha-beta pruning. It gives exactly the same score as looking at everything, with far less work.
 
 It saves the most when good moves are looked at first, so the engine tries captures before other
-moves. It starts with the ones that win the most valuable piece with the least valuable one.
+moves. It starts with the ones that win the most valuable piece with the least valuable one. Before
+a full search at depth 4 or more, it also takes a quick shallow look at its own moves so obvious
+blunders go last and immediate wins go first, while equal moves keep their shuffled order; at depth
+6 or more, it checks two plies shallower and tries that winner first.
 
 **Checkmate and draws have fixed scores.** Checkmate is worth more than any amount of material,
 and a quicker mate is worth more than a slower one. Stalemate, a position that comes up for the
@@ -39,7 +42,7 @@ zero. An engine that is losing will try to reach them.
 same, most of all in the opening. The engine shuffles its moves before it starts, so it does not
 play the same game every time.
 
-The search is in [`search.js`](site/engine/search.js), under 200 lines with comments. The rules of
+The search is in [`search.js`](site/engine/search.js), under 250 lines with comments. The rules of
 chess are in [`position.js`](site/engine/position.js).
 
 ## What it cannot see
@@ -71,7 +74,7 @@ export const HEURISTICS = [bishopPair];
 
 Add `WHITE` to the import at the top of the file, and the search picks the function up without any
 other change. The engine will take longer to move, because it runs each heuristic at the end of
-every line and can no longer work out the last move of a line from the captures alone. Start by
+every line and can no longer take its material-only shortcuts on the last two moves. Start by
 lowering `SEARCH_DEPTH` in `search.js` from 6 to 5.
 
 ## Run it

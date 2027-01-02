@@ -163,6 +163,12 @@ test('an en passant square only counts when a pawn can capture there', () => {
   assert.equal(position.enPassant, squareFromName('d6'));
 });
 
+test('an invalid en passant square in a FEN does not create a pawn on the board', () => {
+  const fen = '4k3/8/8/4P3/8/8/8/4K3 w - d6 0 1';
+  const position = new Position(fen);
+  assert.equal(position.fen(), fen);
+});
+
 const MATERIAL = [
   ['8/8/4k3/8/8/3K4/8/8 w - - 0 1', true, 'bare kings'],
   ['8/8/4k3/8/8/3KN3/8/8 w - - 0 1', true, 'one knight'],
@@ -178,3 +184,59 @@ for (const [fen, expected, name] of /** @type {[string, boolean, string][]} */ (
     assert.equal(new Position(fen).isInsufficientMaterial(), expected);
   });
 }
+
+test('insufficient material stays exact across captures, promotions, and undos', () => {
+  // White has a dark-square bishop on e3; promoting on a8 (light) gives opposite-colored bishops.
+  const position = new Position('4k3/P7/8/8/8/3KB3/8/8 w - - 0 1');
+  assert.equal(position.isInsufficientMaterial(), false);
+  play(position, 'a7a8b');
+  assert.equal(position.isInsufficientMaterial(), false);
+  position.undo();
+  assert.equal(position.isInsufficientMaterial(), false);
+
+  // Promoting on b8 (dark) leaves two dark-square bishops: insufficient material.
+  const sameColor = new Position('4k3/1P6/8/8/8/3KB3/8/8 w - - 0 1');
+  assert.equal(sameColor.isInsufficientMaterial(), false);
+  play(sameColor, 'b7b8b');
+  assert.equal(sameColor.isInsufficientMaterial(), true);
+  sameColor.undo();
+  assert.equal(sameColor.isInsufficientMaterial(), false);
+
+  // Capturing the last rook leaves bare kings, and undoing restores sufficiency.
+  const captureLast = new Position('4k3/8/8/8/8/4r3/4K3/8 w - - 0 1');
+  assert.equal(captureLast.isInsufficientMaterial(), false);
+  play(captureLast, 'e2e3');
+  assert.equal(captureLast.isInsufficientMaterial(), true);
+  captureLast.undo();
+  assert.equal(captureLast.isInsufficientMaterial(), false);
+});
+
+test('givesQuietCheck matches playing each quiet move across random games and castling', () => {
+  const random = seededRandom(99);
+  const fens = [
+    START_FEN,
+    '2rk1r2/2p1p3/4B3/8/8/8/8/R3K3 w Q - 0 1',
+    '4rk1r/4p1p1/8/8/8/8/8/4K2R w K - 0 1',
+    'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1',
+  ];
+  for (const fen of fens) {
+    const position = new Position(fen);
+    for (let ply = 0; ply < 80; ply++) {
+      const list = new Int32Array(256);
+      const inCheck = position.isInCheck();
+      const quietCount = position.listQuietMoves(list, 0, inCheck);
+      for (let i = 0; i < quietCount; i++) {
+        const move = list[i];
+        if (!position.isLegal(move, inCheck)) continue;
+        const predicted = position.givesQuietCheck(move);
+        position.play(move);
+        const actual = position.isInCheck();
+        position.undo();
+        assert.equal(predicted, actual, `${moveName(move)} in ${position.fen()}`);
+      }
+      const moves = position.legalMoves();
+      if (moves.length === 0) break;
+      position.play(moves[Math.floor(random() * moves.length)]);
+    }
+  }
+});

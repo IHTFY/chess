@@ -24,9 +24,9 @@ export const PIECE_VALUES = {
  *   function bishopPair(position) { return ...; }
  *   export const HEURISTICS = [bishopPair];
  *
- * While the list is empty the search takes a shortcut on its last move (see `bestLastMove` in
- * search.js). With a heuristic in the list it has to play that move out, which is slower, so
- * lower SEARCH_DEPTH if the engine then takes too long.
+ * While the list is empty the search skips moves on the last two plies when material alone settles
+ * them (see `search` and `bestLastMove` in search.js). With a heuristic in the list it has to play
+ * those moves out, which is slower, so lower SEARCH_DEPTH if the engine then takes too long.
  *
  * @type {((position: Position) => number)[]}
  */
@@ -40,7 +40,7 @@ export const HEURISTICS = [];
  */
 export function evaluate(position) {
   let score = position.material;
-  for (const heuristic of HEURISTICS) score += heuristic(position);
+  for (let i = 0; i < HEURISTICS.length; i++) score += HEURISTICS[i](position);
   return score;
 }
 

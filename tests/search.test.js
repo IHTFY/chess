@@ -48,6 +48,8 @@ const ENDINGS = [
   '4k3/8/8/8/8/8/3R4/4K3 w - - 98 80',
   '8/8/4k3/8/3b4/8/4P3/4K3 b - - 0 1',
   '8/8/8/2k5/3Pp3/8/8/4K3 b - d3 0 1',
+  '8/8/4k3/8/8/3KB3/8/8 w - - 1 40',
+  '8/8/8/8/2ppp3/1ppkp1N1/4N3/R3K3 w Q - 0 1',
 ];
 const POSITIONS = [...BENCH_POSITIONS.map(({ fen }) => fen), ...ENDINGS];
 
@@ -100,6 +102,26 @@ test('the shortcut on the last move changes nothing but the time', () => {
   }
 });
 
+test('depth 6 root ordering and shortcuts match the unshortened search on endings', () => {
+  const sample = [
+    '7k/5Q2/8/8/8/8/8/K7 w - - 0 1',
+    '8/P6k/8/8/8/8/p6K/8 w - - 0 1',
+    '8/8/8/2k5/3Pp3/8/8/4K3 b - d3 0 1',
+    '8/5pk1/p5p1/1p5p/1P2P2P/P4KP1/5P2/8 b - - 0 40',
+  ];
+  const quick = sample.map((fen) => findBestMove(new Position(fen), 6, seededRandom(6)));
+  HEURISTICS.push(() => 0);
+  try {
+    const full = sample.map((fen) => findBestMove(new Position(fen), 6, seededRandom(6)));
+    assert.deepEqual(
+      quick.map(({ move, score }) => ({ move, score })),
+      full.map(({ move, score }) => ({ move, score })),
+    );
+  } finally {
+    HEURISTICS.pop();
+  }
+});
+
 test('plays the mate in one, not a slower one', () => {
   for (const seed of [1, 2, 3, 4, 5]) {
     const position = new Position('7k/8/5K2/8/8/8/8/6Q1 w - - 0 1');
@@ -131,4 +153,28 @@ test('repeats the position when everything else loses', () => {
 test('has no move to offer once the game is over', () => {
   const foolsMate = 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3';
   assert.equal(findBestMove(new Position(foolsMate), 3).move, null);
+});
+
+test('treats insufficient material as a draw even when halfmoveClock starts above zero', () => {
+  const position = new Position('8/8/4k3/8/8/3KB3/8/8 w - - 1 40');
+  for (const depth of [2, 3, 4]) {
+    const { score } = findBestMove(position, depth, seededRandom(depth));
+    assert.equal(score + 0, 0, `depth ${depth}`);
+  }
+});
+
+test('finds a quiet castling checkmate at depth 2 and depth 3', () => {
+  const position = new Position('8/8/8/8/2ppp3/1ppkp1N1/4N3/R3K3 w Q - 0 1');
+  for (const depth of [2, 3]) {
+    const { move, score } = findBestMove(position, depth, seededRandom(depth));
+    assert.equal(nameOf(move), 'e1c1');
+    assert.equal(score, CHECKMATE - 1);
+  }
+});
+
+test('returns no move when asked to search depth 0', () => {
+  const { move, score, positions } = findBestMove(new Position(), 0);
+  assert.equal(move, null);
+  assert.equal(score, 0);
+  assert.equal(positions, 0);
 });
