@@ -8,6 +8,8 @@ import { Game } from './game.js';
 import { describeMove } from './notation.js';
 import { loadGame, saveGame } from './storage.js';
 
+/** @typedef {import('./game.js').Result} Result */
+
 /** What players usually count a piece as, for the lead shown beside the board. */
 const POINTS = [0, 1, 3, 3, 5, 9, 0];
 
@@ -17,6 +19,12 @@ let game = Game.fromMoveNames(saved.moves);
 let playerColor = saved.playsBlack ? BLACK : WHITE;
 /** The game that New game replaced, until the new one gets under way. */
 let replacedGame = /** @type {Game | null} */ (null);
+const pieceCounts = new Uint8Array(24);
+/** @type {Map<HTMLElement, string>} */
+const shownMaterial = new Map();
+/** @type {Game | null} */
+let renderedMovesGame = null;
+let renderedPlies = 0;
 
 const element = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const undoButton = /** @type {HTMLButtonElement} */ (element('undo'));
@@ -25,28 +33,35 @@ const switchButton = /** @type {HTMLButtonElement} */ (element('switch-sides'));
 
 const board = new Board(element('board'), {
   movesFrom: (square) =>
-    isPlayersTurn() ? game.legalMoves.filter((move) => fromSquare(move) === square) : [],
+    isPlayersTurn(game.result) ? game.legalMoves.filter((move) => fromSquare(move) === square) : [],
   onMove: (move) => {
     replacedGame = null;
     game.play(move);
-    continueGame();
-    if (game.result !== null) announce(statusText());
+    const result = game.result;
+    continueGame(result);
+    if (result !== null) announce(statusText(result));
   },
 });
 
-const isPlayersTurn = () => game.result === null && game.position.turn === playerColor;
+/** @param {Result | null} result */
+const isPlayersTurn = (result) => result === null && game.position.turn === playerColor;
 
-/** Shows where the game stands and lets the engine move if it is its turn. */
-async function continueGame() {
-  show();
-  if (game.result !== null || isPlayersTurn()) return;
+/**
+ * Shows where the game stands and lets the engine move if it is its turn.
+ *
+ * @param {Result | null} [result]
+ */
+async function continueGame(result = game.result) {
+  show(result);
+  if (result !== null || isPlayersTurn(result)) return;
   const asked = game;
   try {
     const move = await engine.reply(asked.played.map((played) => played.move));
     const text = describeMove(asked.position, move);
     asked.play(move);
-    show();
-    announce(`Engine: ${text}. ${statusText()}`);
+    const after = asked.result;
+    show(after);
+    announce(`Engine: ${text}. ${statusText(after)}`);
   } catch {
     element('status').textContent = 'The engine stopped working. Reload the page to continue.';
   }
@@ -70,7 +85,7 @@ undoButton.addEventListener('click', () => {
     replacedGame = null;
   } else {
     do game.undo();
-    while (game.position.turn !== playerColor);
+    while (game.played.length > 0 && game.position.turn !== playerColor);
   }
   announce('');
   continueGame();
@@ -95,27 +110,38 @@ function canUndo() {
 
 // ---- Showing the game ----
 
-function show() {
+/** @param {Result | null} result */
+function show(result) {
   const lastMove = game.played.at(-1)?.move ?? null;
   board.show(game.position, { lastMove, isFlipped: playerColor === BLACK });
-  element('status').textContent = statusText();
+  element('status').textContent = statusText(result);
+  countAllPieces();
   showMaterial(element('engine-player'), opponentOf(playerColor));
   showMaterial(element('you-player'), playerColor);
   showMoves();
   undoButton.disabled = !canUndo();
   newGameButton.disabled = game.played.length === 0;
-  newGameButton.classList.toggle('primary', game.result !== null);
+  newGameButton.classList.toggle('primary', result !== null);
   saveGame({ moves: game.moveNames, playsBlack: playerColor === BLACK });
 }
 
-function statusText() {
-  const { result } = game;
+/** @param {Result | null} result */
+function statusText(result) {
   if (result === null) {
-    if (!isPlayersTurn()) return 'Thinking';
+    if (!isPlayersTurn(result)) return 'Thinking';
     return game.position.isInCheck() ? 'Your move, you are in check' : 'Your move';
   }
   if (result.winner === null) return `Draw. ${result.reason}.`;
   return `${result.reason}. ${result.winner === playerColor ? 'You win' : 'The engine wins'}.`;
+}
+
+function countAllPieces() {
+  pieceCounts.fill(0);
+  const { board } = game.position;
+  for (let i = 0; i < board.length; i++) {
+    const piece = board[i];
+    if (piece > 0 && piece < 24) pieceCounts[piece]++;
+  }
 }
 
 /**
@@ -126,11 +152,22 @@ function statusText() {
  */
 function showMaterial(strip, color) {
   const enemy = opponentOf(color);
-  const images = [];
+  let key = String(color);
   let lead = 0;
+  /** @type {number[]} */
+  const counts = [];
   for (let kind = PAWN; kind < KING; kind++) {
-    const ahead = countPieces(kind | color) - countPieces(kind | enemy);
+    const ahead = pieceCounts[kind | color] - pieceCounts[kind | enemy];
     lead += ahead * POINTS[kind];
+    counts.push(ahead);
+    key += `,${ahead}`;
+  }
+  if (shownMaterial.get(strip) === key) return;
+  shownMaterial.set(strip, key);
+
+  const images = [];
+  for (let kind = PAWN; kind < KING; kind++) {
+    const ahead = counts[kind - PAWN];
     for (let i = 0; i < ahead; i++) {
       const image = pieceImage(kind | enemy);
       if (i === 0) image.className = 'new-kind';
@@ -142,25 +179,48 @@ function showMaterial(strip, color) {
   leadText.textContent = lead > 0 ? `+${lead}` : '';
 }
 
-/** @param {number} piece */
-const countPieces = (piece) => game.position.board.filter((other) => other === piece).length;
-
 function showMoves() {
   const list = element('moves');
-  const rows = [];
-  for (let i = 0; i < game.played.length; i += 2) {
-    const row = document.createElement('li');
-    const pair = game.played.slice(i, i + 2).map(({ notation }) => notation);
-    [`${i / 2 + 1}.`, ...pair].forEach((text, column) => {
-      const cell = document.createElement('span');
-      if (column === 0) cell.className = 'number';
-      cell.textContent = text;
-      row.append(cell);
-    });
-    rows.push(row);
+  const total = game.played.length;
+  if (renderedMovesGame === game && total === renderedPlies) return;
+  if (renderedMovesGame === game && total > renderedPlies) {
+    for (let i = renderedPlies; i < total; i++) appendMoveCell(list, i, game.played[i].notation);
+  } else {
+    const rows = [];
+    for (let i = 0; i < total; i += 2) {
+      const row = document.createElement('li');
+      row.append(moveSpan(`${i / 2 + 1}.`, 'number'), moveSpan(game.played[i].notation));
+      if (i + 1 < total) row.append(moveSpan(game.played[i + 1].notation));
+      rows.push(row);
+    }
+    list.replaceChildren(...rows);
   }
-  list.replaceChildren(...rows);
+  renderedMovesGame = game;
+  renderedPlies = total;
   list.scrollTop = list.scrollHeight;
+}
+
+/**
+ * @param {HTMLElement} list
+ * @param {number} ply
+ * @param {string} notation
+ */
+function appendMoveCell(list, ply, notation) {
+  if (ply % 2 === 0) {
+    const row = document.createElement('li');
+    row.append(moveSpan(`${ply / 2 + 1}.`, 'number'), moveSpan(notation));
+    list.append(row);
+  } else {
+    list.lastElementChild?.append(moveSpan(notation));
+  }
+}
+
+/** @param {string} text @param {string} [className] */
+function moveSpan(text, className) {
+  const cell = document.createElement('span');
+  if (className) cell.className = className;
+  cell.textContent = text;
+  return cell;
 }
 
 // ---- For screen readers ----
