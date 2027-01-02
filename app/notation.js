@@ -26,8 +26,9 @@ const kindLetter = (kind) => letterOf(kind).toUpperCase();
  *
  * @param {Position} position The position before the move.
  * @param {number} move
+ * @param {number[]} [legalMoves] Already-computed legal moves for `position`, if available.
  */
-export function notationOf(position, move) {
+export function notationOf(position, move, legalMoves) {
   const from = fromSquare(move);
   const to = toSquare(move);
   const kind = kindOf(position.board[from]);
@@ -35,7 +36,9 @@ export function notationOf(position, move) {
 
   const isCapture = position.board[to] !== EMPTY || (kind === PAWN && to === position.enPassant);
   const target = (isCapture ? 'x' : '') + squareName(to);
-  if (kind !== PAWN) return kindLetter(kind) + whichPiece(position, move) + target;
+  if (kind !== PAWN) {
+    return kindLetter(kind) + whichPiece(position, move, legalMoves ?? position.legalMoves()) + target;
+  }
   const promotion = promotionOf(move) ? `=${kindLetter(promotionOf(move))}` : '';
   return (isCapture ? squareName(from).charAt(0) : '') + target + promotion;
 }
@@ -46,11 +49,11 @@ export function notationOf(position, move) {
  *
  * @param {Position} position
  * @param {number} move
+ * @param {number[]} legalMoves
  */
-function whichPiece(position, move) {
+function whichPiece(position, move, legalMoves) {
   const from = fromSquare(move);
-  const rivals = position
-    .legalMoves()
+  const rivals = legalMoves
     .filter((other) => toSquare(other) === toSquare(move) && fromSquare(other) !== from)
     .map(fromSquare)
     .filter((square) => position.board[square] === position.board[from]);

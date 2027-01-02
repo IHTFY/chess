@@ -18,7 +18,10 @@ export class Engine {
     this.#isBusy = true;
     const asked = this.#current;
     const answer = new Promise((resolve) => {
-      asked.worker.onmessage = ({ data }) => resolve(data);
+      asked.worker.onmessage = ({ data }) => {
+        asked.worker.onmessage = null;
+        resolve(data);
+      };
     });
     asked.worker.postMessage(moves);
     const [move] = await Promise.all([
@@ -47,6 +50,7 @@ function startWorker() {
   const worker = new Worker(new URL('../engine/worker.js', import.meta.url), { type: 'module' });
   const failure = new Promise((resolve) => {
     worker.onerror = () => resolve(null);
+    worker.onmessageerror = () => resolve(null);
   });
   return { worker, failure };
 }

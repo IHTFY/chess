@@ -25,8 +25,11 @@ import { kindName } from './notation.js';
  * @property {Piece} piece
  * @property {number} startX
  * @property {number} startY
+ * @property {DOMRect} rect
+ * @property {boolean} isTouch
  * @property {boolean} hasMoved
  * @property {boolean} wasSelected
+ * @property {number} dropSquare
  */
 
 /** How far a finger may wander during a tap before it counts as a drag. */
@@ -48,14 +51,24 @@ export class Board {
   /** @type {Piece[]} */
   #pieces = [];
   #isFlipped = false;
+  /** @type {boolean | null} */
+  #labelsFlipped = null;
   #selected = NO_SQUARE;
   /** @type {Drag | null} */
   #drag = null;
+  /** @type {HTMLButtonElement | null} */
+  #dropButton = null;
   /** @type {HTMLElement | null} */
   #picker = null;
   /** Whether the press now under way was dealt with when it began, so its click means nothing. */
   #isPressHandled = false;
   #topLayer = 1;
+  /** @param {PointerEvent} event */
+  #onDocumentPress = (event) => {
+    if (!this.#picker || this.#element.contains(/** @type {Node} */ (event.target))) return;
+    this.#cancelPromotion(false);
+  };
+  #onWindowResize = () => this.#cancelDrag();
 
   /**
    * @param {HTMLElement} element
@@ -77,7 +90,10 @@ export class Board {
     element.addEventListener('pointerdown', (event) => this.#press(event));
     element.addEventListener('pointermove', (event) => this.#move(event));
     element.addEventListener('pointerup', (event) => this.#release(event));
-    element.addEventListener('pointercancel', () => this.#cancelDrag());
+    element.addEventListener('pointercancel', () => {
+      this.#cancelDrag();
+      this.#isPressHandled = false;
+    });
     element.addEventListener('click', (event) => this.#dropHandledClick(event), { capture: true });
     element.addEventListener('click', (event) => this.#click(event));
     element.addEventListener('keydown', (event) => this.#pressKey(event));
@@ -96,9 +112,12 @@ export class Board {
     this.#selected = NO_SQUARE;
     this.#arrangePieces(position, lastMove);
 
+    const flipChanged = this.#labelsFlipped !== isFlipped;
+    this.#labelsFlipped = isFlipped;
     const checkedKing = position.isInCheck() ? position.kingSquare(position.turn) : NO_SQUARE;
     this.#buttons.forEach((button, index) => {
       const square = this.#squareAtIndex(index);
+      const name = squareName(square);
       const piece = position.board[square];
       const isLast =
         lastMove !== null && (square === fromSquare(lastMove) || square === toSquare(lastMove));
@@ -106,11 +125,13 @@ export class Board {
       button.className = isLightSquare(square) ? 'light' : 'dark';
       button.classList.toggle('last', isLast);
       button.classList.toggle('check', square === checkedKing);
-      button.setAttribute('aria-label', `${squareName(square)}, ${occupant}`);
+      button.setAttribute('aria-label', `${name}, ${occupant}`);
       button.setAttribute('aria-pressed', 'false');
-      // The letters and numbers along the edges.
-      if (index >= 56) button.textContent = squareName(square).charAt(0);
-      if (index % 8 === 0) button.dataset.row = squareName(square).charAt(1);
+      // The letters and numbers along the edges only change when the board flips.
+      if (flipChanged) {
+        if (index >= 56) button.textContent = name.charAt(0);
+        if (index % 8 === 0) button.dataset.row = name.charAt(1);
+      }
     });
   }
 
@@ -153,20 +174,35 @@ export class Board {
       this.#place(old);
       this.#fadeAway(old);
     }
-    for (const { piece, square } of missing) this.#pieces.push(this.#addPiece(piece, square));
+    const promotedTo =
+      lastMove !== null && promotionOf(lastMove) ? toSquare(lastMove) : NO_SQUARE;
+    /** @type {HTMLImageElement[]} */
+    const added = [];
+    for (const { piece, square } of missing) {
+      const entry = this.#createPiece(piece, square, square === promotedTo);
+      this.#pieces.push(entry);
+      added.push(entry.image);
+    }
     for (const piece of this.#pieces) this.#place(piece);
+    if (added.length > 0) {
+      // One layout read lets every newly added piece start faded, then fade in together.
+      void this.#element.offsetWidth;
+      for (const image of added) image.classList.remove('gone');
+    }
   }
 
-  /** @param {number} kindAndColor @param {number} square @returns {Piece} */
-  #addPiece(kindAndColor, square) {
+  /**
+   * @param {number} kindAndColor
+   * @param {number} square
+   * @param {boolean} isPromoted
+   * @returns {Piece}
+   */
+  #createPiece(kindAndColor, square, isPromoted) {
     const image = pieceImage(kindAndColor);
-    image.className = 'piece gone';
+    image.className = isPromoted ? 'piece gone promoted' : 'piece gone';
     const piece = { piece: kindAndColor, square, image };
     this.#place(piece);
     this.#element.append(image);
-    // Reading a size makes the browser draw it faded first, so that it fades in from there.
-    void image.offsetWidth;
-    image.classList.remove('gone');
     return piece;
   }
 
@@ -236,7 +272,8 @@ export class Board {
       this.#cancelPromotion();
       return;
     }
-    const square = this.#squareUnder(event);
+    const rect = this.#element.getBoundingClientRect();
+    const square = this.#squareAtPoint(event.clientX, event.clientY, rect);
     const wasSelected = square === this.#selected;
     if (this.#tryMoveTo(square)) return;
     const piece = this.#pieces.find((candidate) => candidate.square === square);
@@ -247,7 +284,17 @@ export class Board {
     this.#select(square);
     this.#element.setPointerCapture(event.pointerId);
     const { clientX: startX, clientY: startY } = event;
-    this.#drag = { piece, startX, startY, hasMoved: false, wasSelected };
+    this.#drag = {
+      piece,
+      startX,
+      startY,
+      rect,
+      isTouch: event.pointerType === 'touch',
+      hasMoved: false,
+      wasSelected,
+      dropSquare: NO_SQUARE,
+    };
+    window.addEventListener('resize', this.#onWindowResize);
   }
 
   /** @param {PointerEvent} event */
@@ -261,27 +308,42 @@ export class Board {
       drag.piece.image.classList.add('dragged');
       this.#raise(drag.piece);
     }
-    const { left, top, width } = this.#element.getBoundingClientRect();
+    const { left, top, width } = drag.rect;
     const half = width / 16;
     const x = event.clientX - left - half;
-    const y = event.clientY - top - half;
+    // Lift the sprite above a fingertip while keeping the drop target under the finger itself.
+    const y = event.clientY - top - half - (drag.isTouch ? half : 0);
     drag.piece.image.style.transform = `translate(${x}px, ${y}px) scale(1.15)`;
-    this.#markDrop(this.#squareUnder(event));
+    const square = this.#squareAtPoint(event.clientX, event.clientY, drag.rect);
+    if (square !== drag.dropSquare) {
+      drag.dropSquare = square;
+      this.#markDrop(square);
+    }
   }
 
   /** @param {PointerEvent} event */
   #release(event) {
     const drag = this.#drag;
     if (!drag || !event.isPrimary) return;
-    const square = this.#squareUnder(event);
+    const rect = this.#element.getBoundingClientRect();
+    const boardMoved =
+      Math.abs(rect.left - drag.rect.left) > 1 ||
+      Math.abs(rect.top - drag.rect.top) > 1 ||
+      Math.abs(rect.width - drag.rect.width) > 1 ||
+      Math.abs(rect.height - drag.rect.height) > 1;
+    const square = this.#squareAtPoint(event.clientX, event.clientY, rect);
     this.#cancelDrag();
-    if (drag.hasMoved) this.#tryMoveTo(square);
-    else if (drag.wasSelected) this.#select(NO_SQUARE);
+    if (drag.hasMoved) {
+      if (!boardMoved) this.#tryMoveTo(square);
+    } else if (drag.wasSelected) {
+      this.#select(NO_SQUARE);
+    }
   }
 
   /** Lets go of the piece. Unless a move follows, it glides back to its square. */
   #cancelDrag() {
     if (!this.#drag) return;
+    window.removeEventListener('resize', this.#onWindowResize);
     const { piece } = this.#drag;
     this.#drag = null;
     piece.image.classList.remove('dragged');
@@ -291,10 +353,13 @@ export class Board {
 
   /** @param {number} square */
   #markDrop(square) {
-    this.#buttons.forEach((button, index) => {
-      const isTarget = button.classList.contains('target') || button.classList.contains('capture');
-      button.classList.toggle('drop', isTarget && this.#squareAtIndex(index) === square);
-    });
+    this.#dropButton?.classList.remove('drop');
+    this.#dropButton = null;
+    if (square === NO_SQUARE) return;
+    const button = this.#buttons[this.#indexOf(square)];
+    if (!button.classList.contains('target') && !button.classList.contains('capture')) return;
+    button.classList.add('drop');
+    this.#dropButton = button;
   }
 
   // ---- Keyboard and screen readers ----
@@ -374,17 +439,20 @@ export class Board {
     this.#picker = picker;
     this.#element.append(picker);
     this.#element.classList.add('picking');
+    document.addEventListener('pointerdown', this.#onDocumentPress);
     picker.querySelector('button')?.focus();
   }
 
-  #cancelPromotion() {
+  /** @param {boolean} [restoreFocus] */
+  #cancelPromotion(restoreFocus = true) {
     this.#closePicker();
     for (const piece of this.#pieces) this.#place(piece);
-    if (this.#selected) this.#buttons[this.#indexOf(this.#selected)].focus();
+    if (restoreFocus && this.#selected) this.#buttons[this.#indexOf(this.#selected)].focus();
     this.#select(NO_SQUARE);
   }
 
   #closePicker() {
+    document.removeEventListener('pointerdown', this.#onDocumentPress);
     this.#picker?.remove();
     this.#picker = null;
     this.#element.classList.remove('picking');
@@ -405,11 +473,10 @@ export class Board {
     return this.#isFlipped ? 63 - index : index;
   }
 
-  /** @param {PointerEvent} event */
-  #squareUnder({ clientX, clientY }) {
-    const { left, top, width, height } = this.#element.getBoundingClientRect();
-    const column = Math.floor(((clientX - left) / width) * 8);
-    const row = Math.floor(((clientY - top) / height) * 8);
+  /** @param {number} clientX @param {number} clientY @param {DOMRect} rect */
+  #squareAtPoint(clientX, clientY, rect) {
+    const column = Math.floor(((clientX - rect.left) / rect.width) * 8);
+    const row = Math.floor(((clientY - rect.top) / rect.height) * 8);
     const isOnBoard = column >= 0 && column < 8 && row >= 0 && row < 8;
     return isOnBoard ? this.#squareAtIndex(row * 8 + column) : NO_SQUARE;
   }
