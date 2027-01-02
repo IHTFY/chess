@@ -100,6 +100,14 @@ test.describe('on a touch screen', () => {
     await expect(picker).toBeHidden();
     await expect(square(page, 'a7, white pawn')).toBeVisible();
 
+    // Tapping outside the board also cancels the picker.
+    await square(page, 'a7').tap();
+    await square(page, 'b8').tap();
+    await expect(picker).toBeVisible();
+    await status(page).tap();
+    await expect(picker).toBeHidden();
+    await expect(square(page, 'a7, white pawn')).toBeVisible();
+
     await square(page, 'a7').tap();
     await square(page, 'b8').tap();
     await picker.getByRole('button', { name: 'knight' }).tap();
@@ -126,6 +134,50 @@ test.describe('on a touch screen', () => {
     expect(await boxes()).toEqual(before);
     await expect(status(page)).toHaveText('Your move');
     expect(await boxes()).toEqual(before);
+  });
+
+  test('touch drag drops on the square under the finger and ignores a short wiggle on the same square', async ({
+    page,
+  }) => {
+    await open(page);
+    const cdp = await page.context().newCDPSession(page);
+    /** @param {number} x1 @param {number} y1 @param {number} x2 @param {number} y2 */
+    const touchDrag = async (x1, y1, x2, y2) => {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: x1, y: y1 }],
+      });
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: (x1 + x2) / 2, y: (y1 + y2) / 2 }],
+      });
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: x2, y: y2 }],
+      });
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [],
+      });
+    };
+
+    const e2 = /** @type {{ x: number, y: number, width: number, height: number }} */ (
+      await square(page, 'e2').boundingBox()
+    );
+    const e3 = /** @type {{ x: number, y: number, width: number, height: number }} */ (
+      await square(page, 'e3').boundingBox()
+    );
+
+    // Slide sideways within the upper half of e2: must stay on e2, not drop onto e3.
+    await touchDrag(e2.x + e2.width * 0.3, e2.y + e2.height * 0.3, e2.x + e2.width * 0.7, e2.y + e2.height * 0.3);
+    await expect(square(page, 'e2, white pawn')).toBeVisible();
+    expect(await moves(page)).toBe('');
+
+    // Drag to the upper third of e3: must land on e3, not e4.
+    await touchDrag(e2.x + e2.width / 2, e2.y + e2.height / 2, e3.x + e3.width / 2, e3.y + e3.height * 0.3);
+    await expect(square(page, 'e3, white pawn')).toBeVisible();
+    await expect(square(page, 'e4, empty')).toBeVisible();
+    expect(await moves(page)).toMatch(/^e3/);
   });
 });
 
@@ -258,4 +310,115 @@ test('a long result fits on a small phone', async ({ page }) => {
   });
   const isCutOff = await status(page).evaluate((element) => element.scrollWidth > element.clientWidth);
   expect(isCutOff).toBe(false);
+});
+
+test('landscape, split-screen, and tablet viewports fit every element without shifting on check', async ({
+  page,
+}) => {
+  for (const [viewport, minBoard] of /** @type {[{ width: number, height: number }, number][]} */ ([
+    [{ width: 640, height: 360 }, 290],
+    [{ width: 568, height: 320 }, 250],
+    [{ width: 500, height: 400 }, 230],
+    [{ width: 800, height: 1280 }, 430],
+    [{ width: 1024, height: 768 }, 600],
+  ])) {
+    await page.setViewportSize(viewport);
+    await open(page, 'e2e4 e7e5');
+    const boardBox = await page.locator('#board').boundingBox();
+    expect(boardBox).not.toBeNull();
+    expect(/** @type {{ width: number }} */ (boardBox).width).toBeGreaterThanOrEqual(minBoard);
+    const boxes = await page
+      .locator('#board, header, header a, #status, .controls, #moves')
+      .evaluateAll((elements) =>
+        elements.map((element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return { x, y, width, height };
+        }),
+      );
+    for (const { x, y, width, height } of boxes) {
+      expect(x).toBeGreaterThanOrEqual(-0.5);
+      expect(y).toBeGreaterThanOrEqual(-0.5);
+      expect(x + width).toBeLessThanOrEqual(viewport.width + 0.5);
+      expect(y + height).toBeLessThanOrEqual(viewport.height + 0.5);
+    }
+
+    // Switching status to check must not push the buttons down.
+    const controlsBefore = await page.locator('.controls').boundingBox();
+    await status(page).evaluate((element) => {
+      element.textContent = 'Your move, you are in check';
+    });
+    const controlsAfter = await page.locator('.controls').boundingBox();
+    expect(controlsAfter?.y).toBe(controlsBefore?.y);
+  }
+});
+
+test('drag highlights the hovered legal square and survives pointercancel cleanly', async ({ page }) => {
+  await open(page);
+  const g1 = /** @type {{ x: number, y: number, width: number, height: number }} */ (
+    await square(page, 'g1').boundingBox()
+  );
+  const f3 = /** @type {{ x: number, y: number, width: number, height: number }} */ (
+    await square(page, 'f3').boundingBox()
+  );
+  const h3 = /** @type {{ x: number, y: number, width: number, height: number }} */ (
+    await square(page, 'h3').boundingBox()
+  );
+
+  await page.mouse.move(g1.x + g1.width / 2, g1.y + g1.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(f3.x + f3.width / 2, f3.y + f3.height / 2, { steps: 4 });
+  await expect(square(page, 'f3')).toHaveClass(/drop/);
+  await expect(square(page, 'h3')).not.toHaveClass(/drop/);
+  await page.mouse.move(h3.x + h3.width / 2, h3.y + h3.height / 2, { steps: 4 });
+  await expect(square(page, 'h3')).toHaveClass(/drop/);
+  await expect(square(page, 'f3')).not.toHaveClass(/drop/);
+
+  // Simulate pointercancel mid-drag; the piece returns and a follow-up tap still works.
+  await page.locator('#board').dispatchEvent('pointercancel');
+  await page.mouse.up();
+  await expect(square(page, 'h3')).not.toHaveClass(/drop/);
+  await expect(square(page, 'g1, white knight')).toBeVisible();
+
+  await square(page, 'e2').click();
+  await square(page, 'e4').click();
+  await expect(square(page, 'e4, white pawn')).toBeVisible();
+});
+
+test('resizing the viewport mid-drag cancels the drag without misdropping', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 360 });
+  await open(page);
+  const b1 = /** @type {{ x: number, y: number, width: number, height: number }} */ (
+    await square(page, 'b1').boundingBox()
+  );
+  const c3 = /** @type {{ x: number, y: number, width: number, height: number }} */ (
+    await square(page, 'c3').boundingBox()
+  );
+
+  await page.mouse.move(b1.x + b1.width / 2, b1.y + b1.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(c3.x + c3.width / 2, c3.y + c3.height / 2, { steps: 4 });
+  await expect(square(page, 'c3')).toHaveClass(/drop/);
+
+  await page.setViewportSize({ width: 800, height: 360 });
+  await page.mouse.up();
+  await expect(square(page, 'c3')).not.toHaveClass(/drop/);
+  await expect(square(page, 'b1, white knight')).toBeVisible();
+  expect(await moves(page)).toBe('');
+});
+
+test('incremental move list preserves earlier rows and updates cleanly on undo', async ({ page }) => {
+  await open(page, 'e2e4 e7e5');
+  const firstRowHandle = await page.locator('#moves li').first().elementHandle();
+  await square(page, 'g1').click();
+  await square(page, 'f3').click();
+  await expect(status(page)).toHaveText('Your move');
+  const sameNode = await page
+    .locator('#moves li')
+    .first()
+    .evaluate((el, prev) => el === prev, firstRowHandle);
+  expect(sameNode).toBe(true);
+  expect(await moves(page)).toMatch(/^e4 e5 Nf3 \S+$/);
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  expect(await moves(page)).toBe('e4 e5');
 });

@@ -15,7 +15,7 @@ export class Game {
 
   /** @param {number} move */
   play(move) {
-    const notation = notationOf(this.position, move);
+    const notation = notationOf(this.position, move, this.legalMoves);
     this.position.play(move);
     this.legalMoves = this.position.legalMoves();
     this.played.push({ move, notation: notation + this.#checkMark() });

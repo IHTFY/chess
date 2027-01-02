@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Game } from '../site/app/game.js';
-import { describeMove } from '../site/app/notation.js';
+import { describeMove, notationOf } from '../site/app/notation.js';
 import { moveName, Position } from '../site/engine/position.js';
 
 /** @param {string} fen @param {string} name Such as "e2e4". */
@@ -30,4 +30,20 @@ test('moves in words name what was taken and what a pawn became', () => {
     'pawn e7 to d8, takes rook, becomes a knight',
   );
   assert.equal(describe('4k3/8/8/8/8/8/8/4K1N1 w - - 0 1', 'g1f3'), 'knight g1 to f3');
+});
+
+test('notation disambiguates rival pieces identically with precomputed legal moves', () => {
+  const cases = [
+    ['4k3/8/8/8/8/8/4K3/R6R w - - 0 1', 'a1d1', 'Rad1'],
+    ['4k3/8/8/R7/8/8/8/R3K3 w - - 0 1', 'a1a3', 'R1a3'],
+    ['4k3/8/8/Q3Q3/8/8/8/Q3K3 w - - 0 1', 'a5c3', 'Qa5c3'],
+  ];
+  for (const [fen, name, expected] of cases) {
+    const position = new Position(fen);
+    const legalMoves = position.legalMoves();
+    const move = legalMoves.find((candidate) => moveName(candidate) === name);
+    assert.ok(move !== undefined);
+    assert.equal(notationOf(position, move), expected);
+    assert.equal(notationOf(position, move, legalMoves), expected);
+  }
 });

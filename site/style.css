@@ -111,8 +111,11 @@ nav a:active {
 .taken img {
   width: 18px;
   height: 18px;
-  /* An outline, or black pieces would vanish into the page. */
-  filter: drop-shadow(0 0 0.5px var(--text)) drop-shadow(0 0 1px var(--text-quiet));
+}
+
+.taken img[src^='pieces/b'] {
+  /* A light outline, or black pieces would vanish into the page. */
+  filter: drop-shadow(0 0 1.25px rgb(232 235 241 / 85%));
 }
 
 .taken img + img {
@@ -233,17 +236,21 @@ nav a:active {
   transition:
     transform var(--move-time) cubic-bezier(0.3, 0, 0.2, 1),
     opacity 120ms;
-  will-change: transform;
 }
 
-/* A captured piece waits for the piece that takes it. */
+/* Captured pieces wait to fade out, and promoted pieces fade in as the pawn arrives. */
+.piece.gone,
+.piece.promoted {
+  transition-delay: 0ms, 90ms;
+}
+
 .piece.gone {
   opacity: 0;
-  transition-delay: 0ms, 90ms;
 }
 
 .piece.dragged {
   transition: none;
+  will-change: transform;
 }
 
 .picker {
@@ -280,9 +287,13 @@ nav a:active {
   width: 100%;
 }
 
-.picking > button,
-.picking > .piece {
-  filter: brightness(0.6);
+#board.picking::after {
+  position: absolute;
+  inset: 0;
+  z-index: 2147483646;
+  background: rgb(0 0 0 / 40%);
+  pointer-events: none;
+  content: '';
 }
 
 /* ---- Panel ---- */
@@ -395,17 +406,19 @@ nav a:active {
 @media (min-width: 800px), (orientation: landscape) {
   main {
     --panel: clamp(312px, 27vw, 352px);
+    --col-gap: clamp(16px, 3vw, 40px);
     --board: min(
       100dvh - 2 * var(--strip) - 2 * var(--gap) - env(safe-area-inset-top) -
         env(safe-area-inset-bottom),
-      100vw - var(--panel) - 72px - env(safe-area-inset-left) - env(safe-area-inset-right),
+      100vw - var(--panel) - var(--col-gap) - 2 * var(--gap) - env(safe-area-inset-left) -
+        env(safe-area-inset-right),
       880px
     );
     display: grid;
     grid-template: auto 1fr / auto var(--panel);
     align-items: stretch;
     justify-content: center;
-    column-gap: clamp(20px, 3vw, 40px);
+    column-gap: var(--col-gap);
   }
 
   .play {
@@ -446,10 +459,26 @@ nav a:active {
   main {
     --strip: 24px;
     --gap: 6px;
+    --panel: clamp(236px, 34vw, 312px);
   }
 
   header {
-    padding-top: 0;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    padding-top: var(--gap);
+  }
+
+  nav {
+    gap: 12px;
+  }
+
+  nav a {
+    padding: 4px 0;
+  }
+
+  #status {
+    padding: 4px 0 8px;
+    font-size: 0.875rem;
   }
 
   .panel {
