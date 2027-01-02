@@ -10,6 +10,7 @@
 
 import { evaluate, HEURISTICS } from './evaluate.js';
 import { WHITE } from './pieces.js';
+import { MAX_MOVE_GAIN } from './position.js';
 
 /** @typedef {import('./position.js').Position} Position */
 
@@ -35,12 +36,15 @@ let positionsVisited = 0;
  */
 export function findBestMove(position, depth = SEARCH_DEPTH, random = Math.random) {
   positionsVisited = 0;
+  if (depth < 1) return { move: null, score: materialForMover(position), positions: 0 };
+  const moves = shuffle(position.legalMoves(), random);
+  if (depth >= 4 && moves.length > 1) orderRootMoves(position, moves, depth);
   let bestMove = null;
   let bestScore = -Infinity;
-  // Many moves score the same. Shuffling them once keeps the engine from playing the same game
+  // Many moves score the same. Shuffling them first keeps the engine from playing the same game
   // every time. Only a strictly better score may replace the best move: when a move is no
   // better, alpha-beta stops early and reports a score that can look equal without being so.
-  for (const move of shuffle(position.legalMoves(), random)) {
+  for (const move of moves) {
     position.play(move);
     const score = -search(position, depth - 1, -Infinity, -bestScore, 1);
     position.undo();
@@ -50,6 +54,41 @@ export function findBestMove(position, depth = SEARCH_DEPTH, random = Math.rando
     }
   }
   return { move: bestMove, score: bestScore, positions: positionsVisited };
+}
+
+/**
+ * Sorts root moves by a quick two-move look so obvious blunders go last and immediate wins go
+ * first, keeping equal-scoring moves in their shuffled order. At depth 6 or more, it also runs
+ * a search two plies shallower and tries that winner first.
+ *
+ * @param {Position} position
+ * @param {number[]} moves
+ * @param {number} depth
+ */
+function orderRootMoves(position, moves, depth) {
+  const scores = new Map();
+  for (const move of moves) {
+    position.play(move);
+    scores.set(move, -search(position, 1, -Infinity, Infinity, 1));
+    position.undo();
+  }
+  moves.sort((a, b) => (scores.get(b) ?? 0) - (scores.get(a) ?? 0));
+  if (depth < 6) return;
+  let bestIndex = 0;
+  let bestScore = -Infinity;
+  for (let i = 0; i < moves.length; i++) {
+    position.play(moves[i]);
+    const score = -search(position, depth - 3, -Infinity, -bestScore, 1);
+    position.undo();
+    if (score > bestScore) {
+      bestScore = score;
+      bestIndex = i;
+    }
+  }
+  if (bestIndex > 0) {
+    const [best] = moves.splice(bestIndex, 1);
+    moves.unshift(best);
+  }
 }
 
 /**
@@ -67,22 +106,46 @@ export function findBestMove(position, depth = SEARCH_DEPTH, random = Math.rando
 function search(position, depth, alpha, beta, ply) {
   positionsVisited++;
   if (depth === 0) return materialForMover(position);
+  // If a quicker checkmate has already been found, nothing here can beat it.
+  if (alpha >= CHECKMATE - ply - 1) return alpha;
+  if (beta <= ply - CHECKMATE) return beta;
   if (isDraw(position)) return DRAW;
-  if (depth === 1 && HEURISTICS.length === 0) return bestLastMove(position, beta, ply);
+  if (depth === 1 && HEURISTICS.length === 0) return bestLastMove(position, alpha, beta, ply);
 
   const moves = moveLists[ply];
   const inCheck = position.isInCheck();
+  const canSkipQuiet = depth === 2 && HEURISTICS.length === 0;
+  const standPat = position.turn === WHITE ? position.material : -position.material;
   let bestScore = -Infinity;
 
   // Captures come first. They are the moves most likely to be best, and the sooner a good move
   // is found, the more of the others can be skipped.
   const captureCount = position.listCaptures(moves, 0);
-  let moveCount = captureCount;
-  for (let i = 0; ; i++) {
-    if (i === captureCount) moveCount = position.listQuietMoves(moves, captureCount);
-    if (i === moveCount) break;
-    if (i < captureCount) bringBestForward(moves, i, captureCount);
+  for (let i = 0; i < captureCount; i++) {
+    bringBestForward(moves, i, captureCount);
     const move = moves[i];
+    if (!position.isLegal(move, inCheck)) continue;
+
+    position.play(move);
+    const score = -search(position, depth - 1, -beta, -Math.max(alpha, bestScore), ply + 1);
+    position.undo();
+    if (score > bestScore) bestScore = score;
+    if (bestScore >= beta) return bestScore;
+  }
+
+  // Quiet moves come next. With two plies left and only material counting, a non-checking quiet
+  // move leaves material unchanged, so once our bound is at least a draw and at least our
+  // material, the opponent's stand-pat reply prevents any non-checking quiet move from beating it.
+  const moveCount = position.listQuietMoves(moves, captureCount, inCheck);
+  for (let i = captureCount; i < moveCount; i++) {
+    const move = moves[i];
+    if (canSkipQuiet) {
+      const bound = Math.max(alpha, bestScore);
+      if (bound >= 0 && standPat <= bound && !position.givesQuietCheck(move)) {
+        if (bestScore === -Infinity && position.isLegal(move, inCheck)) bestScore = alpha;
+        continue;
+      }
+    }
     if (!position.isLegal(move, inCheck)) continue;
 
     position.play(move);
@@ -99,24 +162,41 @@ function search(position, depth, alpha, beta, ply) {
  * move is the one that wins the most, and any move that wins nothing leaves the count as it is.
  *
  * @param {Position} position
+ * @param {number} alpha
  * @param {number} beta
  * @param {number} ply
  */
-function bestLastMove(position, beta, ply) {
-  const moves = moveLists[ply];
-  const inCheck = position.isInCheck();
-  const material = materialForMover(position);
-  // Already too good for the opponent to allow, so how much more could be won does not matter.
-  if (material >= beta && position.hasLegalQuietMove(moves, inCheck)) return material;
-
-  let bestGain = -Infinity;
-  const captureCount = position.listCaptures(moves, 0);
-  for (let i = 0; i < captureCount; i++) {
-    const gain = position.materialGain(moves[i]);
-    if (gain > bestGain && position.isLegal(moves[i], inCheck)) bestGain = gain;
+function bestLastMove(position, alpha, beta, ply) {
+  const material = position.turn === WHITE ? position.material : -position.material;
+  // When quiet moves cannot beat alpha, only a capture or promotion that crosses alpha matters.
+  if (material <= alpha) {
+    /** @type {boolean | null} */
+    let inCheck = null;
+    if (alpha < 0) {
+      inCheck = position.isInCheck();
+      if (!position.hasLegalQuietMove(inCheck)) {
+        const gain = position.bestCaptureGain(0, beta - material, inCheck);
+        return gain > 0 ? material + gain : scoreWithNoMoves(inCheck, ply);
+      }
+    }
+    if (material + MAX_MOVE_GAIN <= alpha) return alpha;
+    const minGain = alpha - material;
+    const gain = position.bestCaptureGain(minGain, beta - material, inCheck);
+    return gain > minGain ? material + gain : alpha;
   }
-  if (bestGain < 0 && position.hasLegalQuietMove(moves, inCheck)) bestGain = 0;
-  return bestGain === -Infinity ? scoreWithNoMoves(inCheck, ply) : material + bestGain;
+
+  const inCheck = position.isInCheck();
+  if (material >= beta) {
+    // Already too good for the opponent to allow, so how much more could be won does not matter.
+    if (!inCheck && beta <= 0) return Math.min(material, 0);
+    if (position.hasLegalQuietMove(inCheck)) return material;
+    const gain = position.bestCaptureGain(0, beta - material, inCheck);
+    return gain > 0 ? material + gain : scoreWithNoMoves(inCheck, ply);
+  }
+
+  const gain = position.bestCaptureGain(0, beta - material, inCheck);
+  if (gain > 0) return material + gain;
+  return position.hasLegalQuietMove(inCheck) ? material : scoreWithNoMoves(inCheck, ply);
 }
 
 /** @param {Position} position */
@@ -132,12 +212,11 @@ function scoreWithNoMoves(inCheck, ply) {
 
 /** @param {Position} position */
 function isDraw(position) {
-  // Right after a capture or a pawn move nothing can have repeated, and only then can there
-  // newly be too little material left to win.
-  if (position.halfmoveClock === 0) return position.isInsufficientMaterial();
+  if (position.isInsufficientMaterial()) return true;
+  if (position.halfmoveClock < 8) return false;
   if (position.isThreefoldRepetition()) return true;
   // Checkmate on the last move of the 50 still wins.
-  return position.halfmoveClock >= 100 && position.legalMoves().length > 0;
+  return position.halfmoveClock >= 100 && (!position.isInCheck() || position.hasAnyLegalMove(true));
 }
 
 /**
